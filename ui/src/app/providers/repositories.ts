@@ -141,7 +141,7 @@ export const aiAgentRepository: AiAgentRepository = {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(requestBody),
-      signal,
+      signal: signal ?? AbortSignal.timeout(125_000),
     });
 
     if (!res.ok) throw new Error(`AI query failed (${res.status})`);
@@ -193,7 +193,7 @@ export const mobilityDataRepository: MobilityDataRepository = {
         10,
       );
       return toConcentrationData(items);
-    } catch (err) {
+    } catch {
       // Endpoint not available — return empty gracefully
       return { metric: "NETWORK_CONCENTRATION", legend: [], pins: [] };
     }

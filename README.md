@@ -34,7 +34,7 @@
 
 **App BiT** es una plataforma web pensada para gestores públicos y tomadores de decisiones que necesitan entender dónde, cómo y por qué ocurren las desigualdades sociales. Combina datos de movilidad urbana (dataset sintético Vísent CDRView) con fuentes públicas para ofrecer visualizaciones claras y accionables.
 
-El proyecto se enmarca en una simulación No Country con un stack moderno: **React 19 + TypeScript 6** en el frontend y **Spring Boot 4 + Java 25** en el backend, con **Spring AI + OpenRouter** para el agente conversacional.
+El proyecto se enmarca en una simulación No Country con un stack moderno: **React 19 + TypeScript 6** en el frontend y **Spring Boot 4 + Java 21** en el backend, con **Spring AI + OpenRouter** para el agente conversacional.
 
 ---
 
@@ -58,7 +58,7 @@ El proyecto se enmarca en una simulación No Country con un stack moderno: **Rea
 - HTTP: Axios 1.18, TanStack React Query 5.101
 
 **Backend**
-- Spring Boot 4.1 + Java 25
+- Spring Boot 4.1 + Java 21
 - Base de datos: PostgreSQL con migraciones Flyway 12
 - IA: Spring AI 2.0 + OpenRouter
 - Seguridad: JWT (jjwt 0.13) + Spring Security
@@ -295,7 +295,7 @@ Cada Bounded Context sigue EXACTAMENTE esta estructura hexagonal:
 
 **Core**
 - Spring Boot 4.1.0 — Framework base
-- Java 25 — Lenguaje
+- Java 21 — Lenguaje
 - Spring Security 4.x — Autenticación JWT + autorización
 - Spring Data JPA 4.x — Persistencia
 - PostgreSQL — Base de datos relacional
@@ -338,7 +338,7 @@ El esquema se gestiona con **Flyway** (8 migraciones: `V1` a `V8`). Entidades pr
 
 ### Requisitos Previos
 
-- **Java 25** (JDK) — para el backend
+- **Java 21** (JDK) — para el backend
 - **Node.js 22+** — para el frontend
 - **Docker + Docker Compose** — para PostgreSQL
 - **Maven** (incluye `mvnw` en el proyecto)
@@ -361,11 +361,10 @@ cd appbit/api
 docker compose up -d
 
 # Ejecutar en desarrollo
-./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
+SPRING_PROFILES_ACTIVE=dev ./mvnw spring-boot:run
 
-# Ejecutar en pre-producción
-# (definir variable de entorno: SPRING_PROFILES_ACTIVE=prod)
-./mvnw spring-boot:run
+# Ejecutar con configuración de producción
+SPRING_PROFILES_ACTIVE=prod ./mvnw spring-boot:run
 ```
 
 ### Frontend
@@ -374,16 +373,16 @@ docker compose up -d
 cd appbit/ui
 
 # Instalar dependencias
-npm install
+pnpm install --frozen-lockfile
 
 # Iniciar en desarrollo
-npm run dev
+pnpm dev
 
 # Build para producción
-npm run build
+pnpm build
 
 # Ejecutar tests
-npm test
+pnpm test
 ```
 
 ### Docker
@@ -409,16 +408,42 @@ docker compose down           # Detiene PostgreSQL
 - Log level: INFO para el paquete de la app
 - Forward headers strategy: native (para proxies)
 
-El perfil activo se define vía variable de entorno: `SPRING_PROFILES_ACTIVE=prod`
+El perfil predeterminado es `prod`. Para desarrollo local, activar explícitamente `SPRING_PROFILES_ACTIVE=dev`; en Render se define `SPRING_PROFILES_ACTIVE=prod`.
 
 Variables de entorno requeridas en producción:
-- `DATABASE_URL` — URL de conexión a PostgreSQL
+- `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS` — Conexión JDBC a PostgreSQL. Render enlaza automáticamente estos valores desde la base provisionada por el Blueprint.
+- `DATABASE_URL` — URI `postgres://` de Render para utilidades de administración; Spring usa los campos anteriores para construir la URL JDBC.
 - `DB_USER` — Usuario de base de datos
 - `DB_PASS` — Contraseña de base de datos
 - `JWT_SECRET` — Secreto para firmar tokens JWT
 - `OPENROUTER_API_KEY` — API Key de OpenRouter
 - `OPENROUTER_MODEL` — Modelo de IA a utilizar
-- `SERVER_PORT` (opcional, default 8080)
+- `CORS_ALLOWED_ORIGINS` — Orígenes web permitidos, separados por coma (dominio de Vercel y dominios de preview aprobados)
+- `PORT` — Puerto asignado por Render (la aplicación usa 8080 como valor local predeterminado)
+
+## Despliegue Render + Vercel
+
+### API en Render
+
+El Blueprint `render.yaml` configura un servicio Docker Starter siempre activo a partir de `api/Dockerfile`, activa `prod`, provisiona PostgreSQL persistente y consulta `/actuator/health`. Revisa el coste del plan antes de aplicar el Blueprint. Render enlaza host, puerto, base, usuario y contraseña; su `DATABASE_URL` usa `postgres://` y Spring construye la URL JDBC con las propiedades separadas. No pegues credenciales en el repositorio ni en archivos Docker.
+
+`JWT_SECRET` se genera desde el Blueprint. Configura `CORS_ALLOWED_ORIGINS` con el origen exacto de Vercel, por ejemplo `https://<proyecto>.vercel.app`, y el dominio personalizado si existe. Añade dominios de preview solo si deben poder llamar a la API. `OPENROUTER_MODEL` es obligatorio para iniciar la configuración actual; `OPENROUTER_API_KEY` es necesaria para que funcione la integración de IA.
+
+En el primer despliegue, configura `APP_BOOTSTRAP_ADMIN_USERNAME` y `APP_BOOTSTRAP_ADMIN_PASSWORD` como secretos de una sola vez para crear el primer administrador si aún no existe uno. Retira esos valores del servicio una vez verificado el acceso. Después, el endpoint de registro requiere autoridad `ADMIN`.
+
+### Frontend en Vercel
+
+Configura `ui` como directorio raíz, usa `pnpm install --frozen-lockfile`, `pnpm build` y `dist` como salida. Define `VITE_API_BASE_URL` con el origen de Render, sin `/api/v1` (por ejemplo, `https://<servicio>.onrender.com`). El frontend llama directamente a Render, por lo que la lista CORS del backend debe incluir el dominio de Vercel. `ui/vercel.json` conserva el fallback SPA para recargas de rutas.
+
+### Datos y migraciones
+
+Flyway crea el esquema y ejecuta seeds versionados, pero no carga automáticamente los CSV del dataset. Tras aplicar las migraciones, carga los cinco CSV usados por el ETL con `bash api/dataset-visent/scripts/load-visent-data.sh`, configurando `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER` y `PGPASSWORD` para una base aislada de ensayo. El proceso trunca y vuelve a cargar solo las tablas de staging y aplica las escrituras del ETL en una transacción idempotente; valida los conteos y los paneles antes de usarlo en producción. El índice de vulnerabilidad no se deriva de esos CSV y requiere una fuente revisada aparte. Los endpoints de IA quedan limitados a 10 solicitudes por minuto y cliente.
+
+V10 inserta 26 programas de mentoría sintéticos con información de contacto no verificada. La migración V12 los conserva para auditoría, los marca inactivos y limpia esos contactos, sin modificar V10 ni sus checksums.
+
+No restaures `api/backup.sql` en producción: incluye usuarios/hashes, staging e historial Flyway y aún requiere revisión de procedencia y compatibilidad. Ensaya V8 (`DROP TABLE ... CASCADE`) sobre una copia de la base antes de actualizar una base existente.
+
+Consulta [`docs/DEPLOYMENT_RUNBOOK.md`](docs/DEPLOYMENT_RUNBOOK.md) para el orden de despliegue, el procedimiento Flyway/ETL y los conteos esperados. El historial Git de los volcados requiere purga coordinada; ver [`SECURITY_CLEANUP.md`](SECURITY_CLEANUP.md).
 
 ---
 

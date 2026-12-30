@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import maplibregl, { Map } from "maplibre-gl";
-import "maplibre-gl/dist/maplibre-gl.css";
+import type { Map } from "maplibre-gl";
 
 type LngLatLike = [number, number] | { lng: number; lat: number };
 
@@ -35,76 +34,86 @@ export function LandingMap({
   const view = initialView ?? { center, zoom };
 
   useEffect(() => {
-    if (!containerRef.current || mapRef.current) return;
+    const container = containerRef.current;
+    if (!container || mapRef.current) return;
 
     let cancelled = false;
     let map: Map | null = null;
 
-    try {
-      map = new maplibregl.Map({
-        container: containerRef.current,
-        style: "https://demotiles.maplibre.org/style.json",
-        center: toCoords(view.center),
-        zoom: view.zoom,
-        attributionControl: false,
-      });
+    const initializeMap = async () => {
+      try {
+        const [{ default: maplibregl }] = await Promise.all([
+          import("maplibre-gl"),
+          import("maplibre-gl/dist/maplibre-gl.css"),
+        ]);
+        if (cancelled) return;
 
-      const AttributionControl = (maplibregl as any).AttributionControl;
-      if (AttributionControl) {
-        map.addControl(new AttributionControl({ compact: true }), "bottom-right");
-      }
-
-      map.on("load", () => {
-        if (cancelled || !map) return;
-
-        const coords = toCoords(view.center);
-
-        map.addSource("center-point", {
-          type: "geojson",
-          data: {
-            type: "Feature",
-            geometry: { type: "Point", coordinates: coords },
-            properties: {},
-          },
+        map = new maplibregl.Map({
+          container,
+          style: "https://demotiles.maplibre.org/style.json",
+          center: toCoords(view.center),
+          zoom: view.zoom,
+          attributionControl: false,
         });
 
-        map.addLayer({
-          id: "center-pulse",
-          type: "circle",
-          source: "center-point",
-          paint: {
-            "circle-radius": 16,
-            "circle-color": "#0891b2",
-            "circle-opacity": 0.2,
-          },
-        });
-
-        map.addLayer({
-          id: "center-point-layer",
-          type: "circle",
-          source: "center-point",
-          paint: {
-            "circle-radius": 6,
-            "circle-color": "#0891b2",
-            "circle-stroke-width": 2,
-            "circle-stroke-color": "#ffffff",
-          },
-        });
-
-        if (!interactive) {
-          (map as any).dragRotate?.disable();
-          (map as any).touchZoomRotate?.disableRotation?.();
+        const AttributionControl = (maplibregl as any).AttributionControl;
+        if (AttributionControl) {
+          map.addControl(new AttributionControl({ compact: true }), "bottom-right");
         }
-      });
 
-      map.on("error", () => {
+        map.on("load", () => {
+          if (cancelled || !map) return;
+
+          const coords = toCoords(view.center);
+
+          map.addSource("center-point", {
+            type: "geojson",
+            data: {
+              type: "Feature",
+              geometry: { type: "Point", coordinates: coords },
+              properties: {},
+            },
+          });
+
+          map.addLayer({
+            id: "center-pulse",
+            type: "circle",
+            source: "center-point",
+            paint: {
+              "circle-radius": 16,
+              "circle-color": "#0891b2",
+              "circle-opacity": 0.2,
+            },
+          });
+
+          map.addLayer({
+            id: "center-point-layer",
+            type: "circle",
+            source: "center-point",
+            paint: {
+              "circle-radius": 6,
+              "circle-color": "#0891b2",
+              "circle-stroke-width": 2,
+              "circle-stroke-color": "#ffffff",
+            },
+          });
+
+          if (!interactive) {
+            (map as any).dragRotate?.disable();
+            (map as any).touchZoomRotate?.disableRotation?.();
+          }
+        });
+
+        map.on("error", () => {
+          if (!cancelled) setMapError(true);
+        });
+
+        mapRef.current = map;
+      } catch {
         if (!cancelled) setMapError(true);
-      });
-
-      mapRef.current = map;
-    } catch {
-      if (!cancelled) setMapError(true);
-    }
+      }
+    };
+    void initializeMap();
 
     return () => {
       cancelled = true;
