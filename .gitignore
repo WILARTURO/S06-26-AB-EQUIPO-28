@@ -1,4 +1,6 @@
 Desktop.ini
 .atl
 sdd/**
+/api/backup.sql
+**/backup*.sql
 env

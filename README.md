@@ -411,7 +411,8 @@ docker compose down           # Detiene PostgreSQL
 El perfil predeterminado es `prod`. Para desarrollo local, activar explícitamente `SPRING_PROFILES_ACTIVE=dev`; en Render se define `SPRING_PROFILES_ACTIVE=prod`.
 
 Variables de entorno requeridas en producción:
-- `DATABASE_URL` — URL de conexión a PostgreSQL
+- `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS` — Conexión JDBC a PostgreSQL. Render enlaza automáticamente estos valores desde la base provisionada por el Blueprint.
+- `DATABASE_URL` — URI `postgres://` de Render para utilidades de administración; Spring usa los campos anteriores para construir la URL JDBC.
 - `DB_USER` — Usuario de base de datos
 - `DB_PASS` — Contraseña de base de datos
 - `JWT_SECRET` — Secreto para firmar tokens JWT
@@ -424,7 +425,7 @@ Variables de entorno requeridas en producción:
 
 ### API en Render
 
-El Blueprint `render.yaml` configura un servicio Docker Starter siempre activo a partir de `api/Dockerfile`, activa `prod` y consulta `/actuator/health`. Revisa el coste del plan antes de aplicar el Blueprint. Al crear el servicio, configura los secretos y variables indicados. Provisiona PostgreSQL persistente por separado y proporciona `DATABASE_URL` en formato JDBC (`jdbc:postgresql://...`), además de `DB_USER` y `DB_PASS`. No pegues credenciales en el repositorio ni en archivos Docker.
+El Blueprint `render.yaml` configura un servicio Docker Starter siempre activo a partir de `api/Dockerfile`, activa `prod`, provisiona PostgreSQL persistente y consulta `/actuator/health`. Revisa el coste del plan antes de aplicar el Blueprint. Render enlaza host, puerto, base, usuario y contraseña; su `DATABASE_URL` usa `postgres://` y Spring construye la URL JDBC con las propiedades separadas. No pegues credenciales en el repositorio ni en archivos Docker.
 
 `JWT_SECRET` se genera desde el Blueprint. Configura `CORS_ALLOWED_ORIGINS` con el origen exacto de Vercel, por ejemplo `https://<proyecto>.vercel.app`, y el dominio personalizado si existe. Añade dominios de preview solo si deben poder llamar a la API. `OPENROUTER_MODEL` es obligatorio para iniciar la configuración actual; `OPENROUTER_API_KEY` es necesaria para que funcione la integración de IA.
 
@@ -438,9 +439,11 @@ Configura `ui` como directorio raíz, usa `pnpm install --frozen-lockfile`, `pnp
 
 Flyway crea el esquema y ejecuta seeds versionados, pero no carga automáticamente los CSV del dataset. Tras aplicar las migraciones, carga los cinco CSV usados por el ETL con `bash api/dataset-visent/scripts/load-visent-data.sh`, configurando `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER` y `PGPASSWORD` para una base aislada de ensayo. El proceso trunca y vuelve a cargar solo las tablas de staging y aplica las escrituras del ETL en una transacción idempotente; valida los conteos y los paneles antes de usarlo en producción. El índice de vulnerabilidad no se deriva de esos CSV y requiere una fuente revisada aparte. Los endpoints de IA quedan limitados a 10 solicitudes por minuto y cliente.
 
-**Bloqueo de datos para producción:** V10 inserta 26 programas de mentoría sintéticos con información de contacto que su propia migración indica que no está verificada. Flyway los aplica también en una base nueva de producción; no promover hasta validar los datos o preparar una migración correctiva segura. No reescribas V10 una vez aplicada: Flyway verifica su checksum.
+V10 inserta 26 programas de mentoría sintéticos con información de contacto no verificada. La migración V12 los conserva para auditoría, los marca inactivos y limpia esos contactos, sin modificar V10 ni sus checksums.
 
 No restaures `api/backup.sql` en producción: incluye usuarios/hashes, staging e historial Flyway y aún requiere revisión de procedencia y compatibilidad. Ensaya V8 (`DROP TABLE ... CASCADE`) sobre una copia de la base antes de actualizar una base existente.
+
+Consulta [`docs/DEPLOYMENT_RUNBOOK.md`](docs/DEPLOYMENT_RUNBOOK.md) para el orden de despliegue, el procedimiento Flyway/ETL y los conteos esperados. El historial Git de los volcados requiere purga coordinada; ver [`SECURITY_CLEANUP.md`](SECURITY_CLEANUP.md).
 
 ---
 

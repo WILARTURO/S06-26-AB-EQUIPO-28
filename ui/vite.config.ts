@@ -28,5 +28,9 @@ export default defineConfig(({ mode }) => {
       environment: "jsdom",
       setupFiles: ["./src/shared/test/test-setup.ts"],
     },
+    build: {
+      // MapLibre is a single on-demand vendor chunk (~1 MB, ~273 kB gzip).
+      chunkSizeWarningLimit: 1100,
+    },
   };
 });

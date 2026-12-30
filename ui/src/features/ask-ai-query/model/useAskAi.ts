@@ -18,7 +18,7 @@ export function useAskAi(
     language?: string;
     /** Localized message shown when the request fails without a message. */
     errorFallback?: string;
-    /** Request timeout in ms (default 90000). */
+    /** Request timeout in ms (default 125000, aligned with the backend AI timeout). */
     timeoutMs?: number;
   },
 ) {
@@ -71,7 +71,7 @@ export function useAskAi(
     setError(null);
 
     // Timeout
-    const timeoutMs = options?.timeoutMs ?? 90000;
+    const timeoutMs = options?.timeoutMs ?? 125_000;
     const timeoutId = setTimeout(() => abortController.abort(), timeoutMs);
 
     try {

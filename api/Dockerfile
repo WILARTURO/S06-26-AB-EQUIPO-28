@@ -8,7 +8,8 @@ RUN mvn dependency:go-offline -B \
     -Dmaven.wagon.http.pool=false \
     -Dmaven.wagon.httpconnectionManager.ttlSeconds=120
 
-# Compilar proyecto
+# Tests are mandatory in the Java 21 CI workflow before this image is deployed.
+# Compile here without rerunning tests to keep the production image build focused.
 COPY src ./src
 RUN mvn clean package -DskipTests \
     -Dmaven.wagon.http.pool=false

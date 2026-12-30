@@ -1,1 +1,2 @@
-export { Badge, badgeVariants } from "./Badge.tsx";
+export { Badge } from "./Badge.tsx";
+export { badgeVariants } from "./badge-variants.ts";

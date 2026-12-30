@@ -8,6 +8,7 @@ import tech.nocountry.talent.appbitservice.userandroles.infrastructure.hashing.b
 import tech.nocountry.talent.appbitservice.userandroles.infrastructure.tokens.jwt.BearerTokenService;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 class WebSecurityConfigurationTest {
@@ -29,5 +30,19 @@ class WebSecurityConfigurationTest {
         assertThat(corsConfiguration).isNotNull();
         assertThat(corsConfiguration.getAllowedOrigins())
                 .containsExactly("https://app.example.com", "https://preview.example.com");
+    }
+
+    @Test
+    void corsRejectsWildcardOrigins() {
+        var configuration = new WebSecurityConfiguration(
+                mock(UserDetailsService.class),
+                mock(BearerTokenService.class),
+                mock(BCryptHashingService.class),
+                mock(AuthenticationEntryPoint.class)
+        );
+
+        assertThatThrownBy(() -> configuration.corsConfigurationSource("https://*.example.com"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("without wildcards");
     }
 }

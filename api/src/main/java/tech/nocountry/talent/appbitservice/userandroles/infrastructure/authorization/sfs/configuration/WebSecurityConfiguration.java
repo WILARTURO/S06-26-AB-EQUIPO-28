@@ -64,8 +64,13 @@ public class WebSecurityConfiguration {
     public CorsConfigurationSource corsConfigurationSource(
             @Value("${app.cors.allowed-origins}") String allowedOrigins
     ) {
+        var origins = StringUtils.commaDelimitedListToSet(allowedOrigins).stream().toList();
+        if (origins.isEmpty() || origins.stream().anyMatch(origin -> origin.contains("*"))) {
+            throw new IllegalArgumentException("CORS_ALLOWED_ORIGINS must contain explicit origins without wildcards.");
+        }
+
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(StringUtils.commaDelimitedListToSet(allowedOrigins).stream().toList());
+        configuration.setAllowedOrigins(origins);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of(
                 "Origin",
