@@ -9,12 +9,31 @@ services:
     envVars:
       - key: SPRING_PROFILES_ACTIVE
         value: prod
+      # Render's connectionString is postgres://; Spring builds JDBC from DB_*.
       - key: DATABASE_URL
-        sync: false
+        fromDatabase:
+          name: app-bit-db
+          property: connectionString
+      - key: DB_HOST
+        fromDatabase:
+          name: app-bit-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: app-bit-db
+          property: port
+      - key: DB_NAME
+        fromDatabase:
+          name: app-bit-db
+          property: database
       - key: DB_USER
-        sync: false
+        fromDatabase:
+          name: app-bit-db
+          property: user
       - key: DB_PASS
-        sync: false
+        fromDatabase:
+          name: app-bit-db
+          property: password
       - key: JWT_SECRET
         generateValue: true
       - key: CORS_ALLOWED_ORIGINS
@@ -23,7 +42,14 @@ services:
         sync: false
       - key: OPENROUTER_API_KEY
         sync: false
+      # Set only for the first administrator bootstrap; remove both after login.
       - key: APP_BOOTSTRAP_ADMIN_USERNAME
         sync: false
       - key: APP_BOOTSTRAP_ADMIN_PASSWORD
         sync: false
+
+databases:
+  - name: app-bit-db
+    databaseName: app_bit_db
+    user: app_bit_user
+    plan: basic-256mb

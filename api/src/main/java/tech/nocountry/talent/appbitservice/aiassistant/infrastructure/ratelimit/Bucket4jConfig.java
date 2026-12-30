@@ -11,25 +11,30 @@ import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.time.Duration;
-import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 /**
  * Bucket4j configuration for rate limiting.
  * Limits requests per IP address for the AI Assistant endpoints.
+ * TODO: Move bucket state to Redis before scaling horizontally.
  */
 @Configuration
+@EnableScheduling
 @Slf4j
 public class Bucket4jConfig {
 
     // Default: 10 requests per minute
     private static final int DEFAULT_CAPACITY = 10;
     private static final Duration DEFAULT_REFILL_DURATION = Duration.ofMinutes(1);
-    private final Map<String, Bucket> buckets = new ConcurrentHashMap<>();
+    private static final long BUCKET_TTL_NANOS = Duration.ofHours(1).toNanos();
+    private final ConcurrentMap<String, ClientBucket> buckets = new ConcurrentHashMap<>();
 
     /**
      * Creates a rate limiting bucket for a given key (IP address or API key).
@@ -38,10 +43,24 @@ public class Bucket4jConfig {
      * @return the bucket
      */
     public Bucket resolveBucket(String key) {
-        return buckets.computeIfAbsent(key, this::createBucket);
+        long now = System.nanoTime();
+        return buckets.compute(key, (ignored, clientBucket) -> {
+            if (clientBucket == null) {
+                return new ClientBucket(createBucket(), now);
+            }
+            clientBucket.lastAccessedAt = now;
+            return clientBucket;
+        }).bucket;
     }
 
-    private Bucket createBucket(String key) {
+    @Scheduled(fixedDelayString = "${app.rate-limit.bucket-cleanup-interval-ms:600000}")
+    void evictExpiredBuckets() {
+        long now = System.nanoTime();
+        buckets.forEach((key, ignored) -> buckets.computeIfPresent(key, (unused, clientBucket) ->
+                now - clientBucket.lastAccessedAt >= BUCKET_TTL_NANOS ? null : clientBucket));
+    }
+
+    private Bucket createBucket() {
         Bandwidth limit = Bandwidth.builder()
                 .capacity(DEFAULT_CAPACITY)
                 .refillGreedy(DEFAULT_CAPACITY, DEFAULT_REFILL_DURATION)
@@ -49,6 +68,16 @@ public class Bucket4jConfig {
         return Bucket.builder()
                 .addLimit(limit)
                 .build();
+    }
+
+    private static final class ClientBucket {
+        private final Bucket bucket;
+        private volatile long lastAccessedAt;
+
+        private ClientBucket(Bucket bucket, long lastAccessedAt) {
+            this.bucket = bucket;
+            this.lastAccessedAt = lastAccessedAt;
+        }
     }
 
     /**
