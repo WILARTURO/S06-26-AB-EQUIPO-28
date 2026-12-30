@@ -13,6 +13,28 @@ jobs:
   backend:
     name: Backend (Java 21)
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: app_bit_test
+          POSTGRES_USER: app_bit_test
+          POSTGRES_PASSWORD: app_bit_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U app_bit_test -d app_bit_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DB_HOST: localhost
+      DB_PORT: "5432"
+      DB_NAME: app_bit_test
+      DB_USER: app_bit_test
+      DB_PASS: app_bit_test
+      JWT_SECRET: ci-only-not-for-production-0123456789abcdef
+      OPENROUTER_MODEL: openai/gpt-4o-mini
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
